@@ -34,7 +34,7 @@ mkdir -p build
 cp "$work/tree/build/sdcard.zip" "$zip"
 
 {
-    git tag -l --format='%(contents)' "$tag"
+    git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$tag"   # without the signature
     cat <<'NOTES'
 
 ## Install
