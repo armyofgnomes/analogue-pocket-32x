@@ -4,6 +4,15 @@ Versions follow `core.json`. Hardware-verified versions from 0.4.3 on are git ta
 releases with the SD-card zip; 0.4.0 to 0.4.2 were released only in the private development
 repository, before this public one. Per-build hardware results are in `docs/test-log.md`.
 
+## 0.4.4 (2026-12-28)
+
+- The SH-2s' 32X SDRAM accesses are closer to a real 32X's speed: 32-bit writes ran at 44% of it and
+  now at about 88%, reads that miss the cache at 76-88% and now at about 85-96% (`sim/sh2_mem`,
+  confirmed on hardware with the `32xspd` benchmark).
+- Knuckles' Chaotix still slows down in Marina Madness (issue #1, under investigation); it isn't
+  known yet how much of that a real 32X shows too.
+- All SDRAM read data is captured in the pins' I/O cells, so it no longer depends on placement.
+
 ## 0.4.3 (2026-10-02)
 
 First public release.

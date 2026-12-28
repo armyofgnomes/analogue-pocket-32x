@@ -109,7 +109,7 @@ must move to external memory**, and the 32X SDRAM has to go somewhere other than
 | Contents | Size | Home | Controller / port |
 |---|---|---|---|
 | Cart ROM | ≤ 4 MB (32 MB addressable) | SDRAM 0x0000000– | upstream `sdram.sv` port 1 (68K or 32X cart side), port 3 loader writes |
-| 32X SDRAM | 256 KB | SDRAM bank 2 | `sdram.sv` port 0 through `s32x_sdram_front.sv` (line buffer for burst reads, write queue; line reads by patch 0008) |
+| 32X SDRAM | 256 KB | SDRAM bank 2 | `sdram.sv` port 0 through `s32x_sdram_front.sv` (line buffer for burst reads, write queue; line reads by patch 0008, write streams by patch 0013) |
 | Cart save RAM + EEPROM | ≤ 32 KB (64 KB file) | BRAM (`s32x_save_ram.sv`) | Dual-clock: console on port A, APF save slot on port B (REQ-SAVE-01). Was planned for SDRAM port 2 |
 | 32X framebuffers | 2 × 128 KB | **Async SRAM**: FB0 at words 0x00000–0x0FFFF, FB1 at 0x10000–0x1FFFF | `fb_sram.sv` (new, M3) |
 | Genesis VRAM, 68K/Z80 RAM, CRAM, VSRAM | ~136 KB | BRAM | upstream, as today |

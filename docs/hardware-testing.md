@@ -87,6 +87,7 @@ archive.
 
 | Tag | Commit | Highlights |
 |---|---|---|
+| v0.4.4 | see `git show v0.4.4` | 32X SDRAM closer to real speed (writes 44% -> about 88%), SDRAM read data captured in the I/O cells |
 | v0.4.3 | see `git show v0.4.3` | First public release: display modes, pin timing constraints, LICENSE/NOTICE in the core folder |
 
 v0.4.0 to v0.4.2 were released only in the private development repository, before this public

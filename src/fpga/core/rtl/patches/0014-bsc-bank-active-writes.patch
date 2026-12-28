@@ -1,0 +1,34 @@
+--- a/rtl/SH/SH7604/BSC.sv
++++ b/rtl/SH/SH7604/BSC.sv
+@@ -571,6 +571,13 @@
+ 						RD_N <= BUS_WE_LATCH;
+ 						CACK <= 1;
+ 						STATE_NEXT = BUS_IS_SDRAM ? (!BUS_WE_LATCH ? TRD : TRAS) : T1;
++						// Pocket: bank-active mode (MCR.RASD): the row is open, the second beat needs no TRAS
++						if (BUS_IS_SDRAM && BUS_WE_LATCH && MCR.RASD) begin
++							BUSY <= 0;
++							BS_N <= 1;
++							NOP_WAIT_CNT <= 2'd1;
++							STATE_NEXT = TWCAS;
++						end
+ 					end
+ 					else if (BUS_SEL && !BUS_RLS && ((!BGR && MASTER) || (BREQ && !MASTER))) begin
+ 						BUSY <= 1;
+@@ -633,7 +640,7 @@
+ 							end
+ 						end 
+ 						else if ((DBUS_REQ && !CBUS_LOCK_INT && !(CBUS_EXT_REQ && DBUS_SKIP) && !(SDRAM_PRECHARGE_PEND && BUS_STATE != TRFS2 && BRLS && MASTER)) || (DBUS_REQ && DBUS_LOCK_INT && !CBUS_LOCK_INT)) begin
+-							IS_SAME_BANK_SDRAM = (SDRAMBank(A,MCR) == SDRAMBank(DBUS_A[26:0],MCR));
++							IS_SAME_BANK_SDRAM = (SDRAMBank(A,MCR) == SDRAMBank(DBUS_A[26:0],MCR)) && !(MCR.RASD && DBUS_WE && A[17:9] == DBUS_A[17:9]);	// Pocket: no precharge to wait for in an open row
+ 							SDRAM_INSERT_NOP <= IS_SAME_BANK_SDRAM && BUS_WE_LATCH && DBUS_IS_SDRAM;
+ 							if (INSERT_WAIT && ((A[26:25] != DBUS_A[26:25] && !DBUS_WE && !BUS_WE_LATCH && !DBUS_IS_SDRAM) || (DBUS_WE && !BUS_WE_LATCH && !DBUS_IS_SDRAM) || (DBUS_WE && BUS_STATE == T0 && !DBUS_IS_SDRAM) || (!DBUS_LOCK_INT && !MASTER))) begin
+ 								A <= DBUS_A[26:0];
+@@ -756,7 +763,7 @@
+ 							end
+ 						end
+ 						else if ((CBUS_EXT_REQ && !(SDRAM_PRECHARGE_PEND && BUS_STATE != TRFS2 && BRLS && MASTER)) || (CBUS_EXT_REQ && CBUS_LOCK_INT)) begin
+-							IS_SAME_BANK_SDRAM = (SDRAMBank(A,MCR) == SDRAMBank(CBUS_A[26:0],MCR));
++							IS_SAME_BANK_SDRAM = (SDRAMBank(A,MCR) == SDRAMBank(CBUS_A[26:0],MCR)) && !(MCR.RASD && CBUS_WE && A[17:9] == CBUS_A[17:9]);	// Pocket: no precharge to wait for in an open row
+ 							SDRAM_INSERT_NOP = IS_SAME_BANK_SDRAM && BUS_WE_LATCH && CBUS_IS_SDRAM;
+ 							if (INSERT_WAIT && ((A[26:25] != CBUS_A[26:25] && !CBUS_WE && !BUS_WE_LATCH && !CBUS_IS_SDRAM) || (CBUS_WE && !BUS_WE_LATCH && !CBUS_IS_SDRAM) || (CBUS_WE && BUS_STATE == T0 && !CBUS_IS_SDRAM) || (CBUS_WE && REFRESH_ACTIVE) || 
+ 							                    (CBUS_WE && CBUS_REQ_CNT == 2'd3 && (BRLS || !MASTER) && !NOP_WAIT_CNT))) begin

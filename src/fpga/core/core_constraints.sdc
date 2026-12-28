@@ -34,12 +34,13 @@ set sdram_req_regs {ic|system|sdram|a_q* ic|system|sdram|d_q* ic|system|sdram|w_
 set_multicycle_path -from [get_clocks {ic|mp1|pll|altera_pll_i|cyclonev_pll|counter[0].output_counter|divclk}] \
  -to $sdram_req_regs -end -hold 1
 
-# SDRAM line reads into the 32X front end's line buffer (clk_ram -> clk_sys). sdram.sv updates
-# dout0_line on the same clk_ram edge that clears the port's busy; s32x_sdram_front.sv copies it
-# into lb_data only on a clk_sys edge where it already sees busy low (strictly later), and
-# dout0_line doesn't change again until the front end issues its next request. The zero-cycle
-# hold check (launch and capture on coincident edges) can't happen; setup is still checked.
-set_false_path -hold -from [get_registers {*|sdram:sdram|dout0_line[*]}] \
+# SDRAM line reads into the 32X front end's line buffer (clk_ram -> clk_sys). sdram.sv writes each
+# line_buf word on the same clk_ram edge that sets its line_v0 bit; s32x_sdram_front.sv copies a
+# word into lb_data only on a clk_sys edge where it already sees that bit (strictly later), and the
+# word doesn't change again until the front end's next line read. The zero-cycle hold check on the
+# data (launch and capture on coincident edges) can't happen; setup is still checked, and so are
+# setup and hold of the line_v0 bits themselves.
+set_false_path -hold -from [get_registers {*|sdram:sdram|line_buf[*][*]}] \
                      -to   [get_registers {*|s32x_sdram_front:s32x_sdram_front|lb_data[*][*]}]
 
 # --- Pin timing (REQ-CLK-03) ---------------------------------------------------------------------

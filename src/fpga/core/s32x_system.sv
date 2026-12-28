@@ -429,6 +429,8 @@ wire  [1:0] s32x_sdr_wr;
 wire [15:0] s32x_sdr_din;
 wire        s32x_sdr_line;          // port-0 read is an 8-word line read (sdram.sv patch 0008)
 wire [127:0] sdr_do0_line;
+wire  [7:0] sdr_line_v;             // words of the line read that have arrived
+wire        s32x_sdr_wseq, s32x_sdr_wlast, sdr_wnext;   // port-0 write stream (patch 0013)
 
 // Cart bus: from the Genesis directly (GENESIS_ONLY) or from the 32X's cart side.
 wire [23:1] C_VA;
@@ -443,6 +445,8 @@ assign {C_VA, C_VDI, C_LWR_N, C_UWR_N, C_CE0_N, C_CAS0_N, C_CAS2_N, C_ASEL_N} =
 assign {S32X_SL, S32X_SR} = '0;
 assign {S32X_R, S32X_G, S32X_B, S32X_YSO_N, S32X_HBLANK, S32X_DOT_CE} = '0;
 assign s32x_sdr_line = 1'b0;                 // memtest uses single-word accesses on port 0
+assign s32x_sdr_wseq = 1'b0;
+assign s32x_sdr_wlast = 1'b0;
 assign s32x_aden = 1'b0;
 `else
 ///////////////////////////////////////////////////
@@ -552,7 +556,7 @@ S32X #(
 
 // 32X SDRAM (256 KB) on sdram.sv port 0 at 0x1000000, through s32x_sdram_front.sv (16-byte read
 // line buffer and a write queue, like MiSTer's ddram.sv): the SH-2 treats this area as SDRAM and
-// only honors WAIT on the first beat of a read burst, never on writes.
+// only honors WAIT on the first beat of a read burst or of a write.
 wire [15:0] s32x_front_q;
 wire        s32x_front_wait, s32x_front_ovf;
 s32x_sdram_front s32x_sdram_front
@@ -561,7 +565,8 @@ s32x_sdram_front s32x_sdram_front
 	.a(S32X_SDR_A), .d(S32X_SDR_DO), .cs(S32X_SDR_CS), .rd(S32X_SDR_RD), .we(S32X_SDR_WE),
 	.q(s32x_front_q), .wait_o(s32x_front_wait),
 	.p_addr(s32x_sdr_addr), .p_rd(s32x_sdr_rd), .p_wr(s32x_sdr_wr), .p_din(s32x_sdr_din),
-	.p_line(s32x_sdr_line), .p_dout_line(sdr_do0_line), .p_busy(sdr_busy[0]),
+	.p_line(s32x_sdr_line), .p_dout_line(sdr_do0_line), .p_line_v(sdr_line_v),
+	.p_wseq(s32x_sdr_wseq), .p_wlast(s32x_sdr_wlast), .p_wnext(sdr_wnext),
 	.overflow(s32x_front_ovf)
 );
 `ifdef SIM_DDRAM_REF
@@ -800,6 +805,10 @@ sdram sdram
 	.din0(s32x_sdr_din),
 	.line0(s32x_sdr_line),
 	.dout0_line(sdr_do0_line),
+	.line_v0(sdr_line_v),
+	.wseq0(s32x_sdr_wseq),
+	.wlast0(s32x_sdr_wlast),
+	.wnext0(sdr_wnext),
 	.dout0(sdr_do[0]),
 	.busy0(sdr_busy[0]),
 

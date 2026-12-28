@@ -26,7 +26,7 @@ check it against the MiSTer S32X "Game list.xlsx" (see `docs/references.md`) whe
 | Darxide (EU) | Untested | |
 | Doom | **Plays** (0.4.1) | *Sensitive* |
 | FIFA Soccer 96 | Untested | *Sensitive* |
-| Knuckles' Chaotix | **Plays** (0.4.1) | Battery SRAM save verified. *Sensitive* |
+| Knuckles' Chaotix | **Plays** (0.4.1) | Battery SRAM save verified. Marina Madness slows down in 0.4.3 (issue #1); still does in 0.4.4, with faster SDRAM; unknown whether a real 32X does too. *Sensitive* |
 | Kolibri | **Plays** (0.4.1) | Regression-set game. *Sensitive* |
 | Metal Head | ROM here | *Sensitive* |
 | Mortal Kombat II | **Plays** (0.3.0) | 6-button capable. *Sensitive* |

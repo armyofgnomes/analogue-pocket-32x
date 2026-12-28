@@ -212,6 +212,9 @@ MiSTer-memory reference also trapped) are void.
 - Frames: `frame_N.ppm` in the run directory (320x224 header, 223 lines of data; pad when
   converting).
 - Pad test program: `sim/system/roms/make_padtest.py` (see `docs/hardware-testing.md`).
+- SH-2 memory speed: `sim/sh2_mem` runs the `32xspd` benchmark's loops on the upstream 32X with our
+  memory controllers and prints cycles per loop next to a real 32X's (about 35 s, no BIOS or ROM
+  needed). `+ideal_sdram` shows what the SH-2 bus controller alone costs.
 - Regression: `sim/regress/run.sh` runs the pad test and Kolibri's BIOS boot against
   `sim/regress/golden.txt` (about 20 minutes).
 - Gotchas: don't wait on `pgrep -f <text>` from a shell whose own command line contains that text;

@@ -51,13 +51,15 @@ wire [15:0] q;
 wire        wait_o, overflow;
 
 wire [24:1] p_addr; wire p_rd; wire [1:0] p_wr; wire [15:0] p_din; wire p_line; wire [127:0] dout0_line;
+wire [7:0] line_v; wire wseq, wlast, wnext;
 wire [15:0] dout0, dout1; wire busy0, busy1;
 reg  [24:1] rom_addr = 0; reg rom_rd = 0;
 
 s32x_sdram_front dut (
 	.clk(clk_sys), .reset(reset),
 	.a(a), .d(d), .cs(cs), .rd(rd), .we(we), .q(q), .wait_o(wait_o),
-	.p_addr(p_addr), .p_rd(p_rd), .p_wr(p_wr), .p_din(p_din), .p_line(p_line), .p_dout_line(dout0_line), .p_busy(busy0),
+	.p_addr(p_addr), .p_rd(p_rd), .p_wr(p_wr), .p_din(p_din), .p_line(p_line), .p_dout_line(dout0_line), .p_line_v(line_v),
+	.p_wseq(wseq), .p_wlast(wlast), .p_wnext(wnext),
 	.overflow(overflow)
 );
 
@@ -72,6 +74,7 @@ sdram sdram (
 	.SDRAM_nCAS(SDRAM_nCAS), .SDRAM_CLK(SDRAM_CLK), .SDRAM_CKE(SDRAM_CKE),
 	.init(init), .clk(clk_ram), .mid(ram_mid),
 	.addr0(p_addr), .rd0(p_rd), .wr0(p_wr), .din0(p_din), .dout0(dout0), .busy0(busy0), .line0(p_line), .dout0_line(dout0_line),
+	.line_v0(line_v), .wseq0(wseq), .wlast0(wlast), .wnext0(wnext),
 	.addr1(rom_addr), .rd1(rom_rd), .wr1(2'b00), .din1(16'd0), .dout1(dout1), .busy1(busy1),
 	.addr2(24'd0), .rd2(1'b0), .wr2(2'b00), .din2(16'd0), .dout2(), .busy2(),
 	.addr3(24'd0), .rd3(1'b0), .wr3(2'b00), .din3(16'd0), .dout3(), .busy3()
@@ -132,21 +135,23 @@ task automatic sh_read(input int w0, input int n);
 	cs <= 0;
 endtask
 
-// One write of n beats (1 or 2) at word w0; each beat waits in TRAS while WAIT is asserted
-task automatic sh_write(input int w0, input int n, input bit [1:0] bwe);
+// One write of n beats (1 or 2) at word w0. fast = bank-active mode (patch 0014): only the first
+// beat waits in TRAS, the second goes straight to TWCAS, and the next access can follow at once.
+// Otherwise (as before bank-active mode is set) each beat waits in TRAS and a TWNOP follows.
+task automatic sh_write(input int w0, input int n, input bit [1:0] bwe, input bit fast);
 	for (int b = 0; b < n; b++) begin
 		automatic int w = w0 + b;
 		automatic bit [15:0] v = $urandom;
-		wait_ce_r();
+		if (b == 0 || !fast) wait_ce_r();
 		a <= 17'(w); d <= v; we <= bwe; cs <= 1;
-		do begin wait_ce_r(); #1; end while (wait_o);  // TRAS: waits while WAIT is asserted
+		if (b == 0 || !fast) do begin wait_ce_r(); #1; end while (wait_o);  // TRAS
 		wait_ce_f();                                // TWCAS: WE released
 		we <= 0;
 		if (bwe[1]) shadow[w][15:8] = v[15:8];
 		if (bwe[0]) shadow[w][7:0]  = v[7:0];
 		if (bwe == 2'b11) known[w] = 1;
 		n_wr++;
-		wait_ce_r();                               // TWNOP
+		if (b == 0 || !fast) wait_ce_r();
 	end
 	cs <= 0;
 endtask
@@ -157,18 +162,27 @@ initial begin
 	repeat (400) @(posedge clk_ram);
 	reset = 0;
 	// Fill the window so every word is known
-	for (int w = 0; w < WIN; w += 2) sh_write(w, 2, 2'b11);
+	for (int w = 0; w < WIN; w += 2) sh_write(w, 2, 2'b11, w[2]);
 	for (int op = 0; op < OPS; op++) begin
 		automatic int k = $urandom_range(0, 99);
 		automatic int w = $urandom_range(0, WIN - 9);
 		if (k < 40)      sh_read(w, 8);
 		else if (k < 55) sh_read(w & ~1, 2);
 		else if (k < 65) sh_read(w, 1);
-		else if (k < 85) sh_write(w & ~1, 2, 2'b11);
-		else if (k < 95) sh_write(w, 1, $urandom_range(0, 1) ? 2'b10 : 2'b01);
+		else if (k < 75) sh_write(w & ~1, 2, 2'b11, $urandom_range(0, 1));
+		else if (k < 82) begin                       // a run of back-to-back 32-bit writes: fills the queue
+			automatic int m = $urandom_range(2, 24);
+			automatic bit rnd = $urandom_range(0, 3) == 0;
+			for (int i = 0; i < m; i++)
+				sh_write(rnd ? ($urandom_range(0, WIN - 1) & ~1) : (((w & ~1) + 2*i) % WIN), 2, 2'b11, 1);
+			// often read back at once, while the queue still drains
+			if ($urandom_range(0, 1)) sh_read(w, 8);
+		end
+		else if (k < 95) sh_write(w, 1, 2'($urandom_range(1, 3)), $urandom_range(0, 1));
 		else             repeat ($urandom_range(1, 40)) @(posedge clk_sys);
 	end
 	repeat (200) @(posedge clk_sys);
+	for (int w = 0; w < WIN; w++) sh_read(w, 1);        // everything once more, from the SDRAM
 	$display("%0d read beats, %0d write beats, overflow %b, SDRAM model errors %0d", n_rd, n_wr, overflow, chip.errors);
 	$display("read misses %0d: average %0.1f MCLK, worst %0.1f MCLK", n_miss, miss_sum / n_miss, miss_max);
 	if (errors == 0 && !overflow && chip.errors == 0) $display("PASS");

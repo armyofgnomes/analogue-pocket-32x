@@ -1,10 +1,11 @@
 // Behavioral SDR SDRAM model (x16, 4 banks, 13-bit row, 10-bit column), enough to run
 // upstream sdram.sv: MRS, ACTIVE, READ/WRITE (with auto-precharge), PRECHARGE, REFRESH, burst
 // length 1 or 2, CAS latency from the mode register. Commands are sampled on the rising edge of
-// `clk` (the SDRAM_CLK pin). Checks tRCD and use of a row that isn't open.
+// `clk` (the SDRAM_CLK pin). Checks tRCD, tRAS+tRP, write recovery
+// before a precharge, and use of a row that isn't open.
 `timescale 1ns/1ps
 
-module sdram_model #(parameter real T_RCD = 18.0)
+module sdram_model #(parameter real T_RCD = 18.0, T_RP = 18.0, T_RAS = 42.0, T_WR = 14.0)
 (
 	input             clk,
 	input             cke,
@@ -21,6 +22,7 @@ reg [15:0] mem [bit [24:0]];
 reg [12:0] row [4];
 bit        open_ [4];
 realtime   t_act [4];
+realtime   t_ready [4] = '{0, 0, 0, 0};     // earliest next ACTIVE after an auto-precharge
 int        cl = 3, bl = 1;
 int        errors = 0;
 
@@ -46,6 +48,8 @@ always @(posedge clk) if (cke) begin
 			if (cl != 2 && cl != 3) begin $display("%t SDRAM ERROR: bad CAS latency %0d", $realtime, cl); errors++; end
 		end
 		3'b011: begin // ACTIVE
+			if (open_[ba]) begin $display("%t SDRAM ERROR: ACTIVE with a row open in bank %0d", $realtime, ba); errors++; end
+			if ($realtime < t_ready[ba]) begin $display("%t SDRAM ERROR: ACTIVE %0.1f ns too early", $realtime, t_ready[ba] - $realtime); errors++; end
 			row[ba] = a; open_[ba] = 1; t_act[ba] = $realtime;
 		end
 		3'b101, 3'b100: begin // READ / WRITE
@@ -61,7 +65,12 @@ always @(posedge clk) if (cke) begin
 					mem[base] = {dqm[1] ? old[15:8] : dq[15:8], dqm[0] ? old[7:0] : dq[7:0]};
 				end
 			end
-			if (a[10]) open_[ba] = 0;   // auto-precharge
+			if (a[10]) begin            // auto-precharge: starts tWR after a write, and not before tRAS
+				automatic realtime t_pre = $realtime + (cmd == 3'b100 ? T_WR : 0);
+				if (t_pre < t_act[ba] + T_RAS) t_pre = t_act[ba] + T_RAS;
+				t_ready[ba] = t_pre + T_RP;
+				open_[ba] = 0;
+			end
 		end
 		3'b010: begin // PRECHARGE
 			if (a[10]) for (int b = 0; b < 4; b++) open_[b] = 0; else open_[ba] = 0;
